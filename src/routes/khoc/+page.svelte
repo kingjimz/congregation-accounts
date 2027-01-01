@@ -45,6 +45,30 @@
 	let newOpeningBalance = $state(0);
 	let openingBalanceNote = $state('');
 	let openingBalanceDate = $state(new Date().toISOString().slice(0, 10));
+	let showDeleteBalanceConfirmation = $state(false);
+	// Saved opening balance for the month in view, if any
+	const currentOpeningBalance = $derived(selectedMonth ? ($khocOpeningBalances.find(ob => ob.month === selectedMonth) ?? null) : null);
+
+	// Opens the form prefilled with the saved balance, or blank for a new one
+	function openOpeningBalanceForm() {
+		const ob = currentOpeningBalance;
+		newOpeningBalance = ob ? Number(ob.balance || 0) : 0;
+		openingBalanceNote = ob?.note ?? '';
+		const savedDate = ob?.createdAt && typeof ob.createdAt.toDate === 'function' ? ob.createdAt.toDate() : new Date();
+		openingBalanceDate = savedDate.toISOString().slice(0, 10);
+		showOpeningBalanceForm = true;
+	}
+
+	async function confirmDeleteOpeningBalance() {
+		submitting = true;
+		try {
+			await khocOpeningBalanceStore.deleteMonthOpeningBalance(selectedMonth);
+			showDeleteBalanceConfirmation = false;
+		} catch (err) {
+			console.error('Failed to delete opening balance:', err);
+			alert('Failed to delete opening balance. Please try again.');
+		} finally { submitting = false; }
+	}
 
 	onMount(async () => {
 		isAuthenticated = sessionStorage.getItem('khoc_authenticated') === 'true';
@@ -311,7 +335,14 @@
 				<div class="kpi-card">
 					<div class="kpi-header">
 						<div class="kpi-icon kpi-icon-neutral"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z"/></svg></div>
-						<button type="button" onclick={() => showOpeningBalanceForm = true} class="kpi-action" title="Set Balance"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg></button>
+						{#if currentOpeningBalance}
+						<div class="flex items-center gap-1">
+							<button type="button" onclick={openOpeningBalanceForm} class="kpi-action" title="Edit Balance" aria-label="Edit Balance"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/></svg></button>
+							<button type="button" onclick={() => showDeleteBalanceConfirmation = true} class="kpi-action kpi-action-danger" title="Delete Balance" aria-label="Delete Balance"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>
+						</div>
+					{:else}
+						<button type="button" onclick={openOpeningBalanceForm} class="kpi-action" title="Set Balance" aria-label="Set Balance"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg></button>
+					{/if}
 					</div>
 					<p class="kpi-label">Opening Balance</p>
 					<p class="kpi-value tabular-nums">{formatCurrency(summaryTotals().openingBalance)}</p>
@@ -380,7 +411,7 @@
 			<KhocTransactionForm loading={submitting} initialData={{ date: defaultEntryDate }} onsubmit={handleTransactionSubmit} oncancel={() => showTransactionForm = false} />
 		</Modal>
 
-		<Modal open={showOpeningBalanceForm} title="Set Opening Balance" size="sm" onclose={() => showOpeningBalanceForm = false}>
+		<Modal open={showOpeningBalanceForm} title={currentOpeningBalance ? 'Edit Opening Balance' : 'Set Opening Balance'} size="sm" onclose={() => showOpeningBalanceForm = false}>
 			<div class="space-y-4">
 				<div>
 					<label for="opening-balance" class="block text-sm font-medium mb-1" style="color: var(--color-text-secondary);">Amount</label>
@@ -396,7 +427,7 @@
 				</div>
 				<div class="flex justify-end gap-2 pt-2">
 					<Button variant="secondary" onclick={() => showOpeningBalanceForm = false}>Cancel</Button>
-					<Button variant="primary" onclick={handleSetOpeningBalance}>Set Balance</Button>
+					<Button variant="primary" onclick={handleSetOpeningBalance}>{currentOpeningBalance ? 'Save Changes' : 'Set Balance'}</Button>
 				</div>
 			</div>
 		</Modal>
@@ -415,7 +446,22 @@
 			onclose={() => exportedFile = ''}
 		/>
 
-		<Modal open={showDeleteConfirmation} title="Delete Transaction" size="sm" onclose={cancelDelete}>
+		<Modal open={showDeleteBalanceConfirmation} title="Delete Opening Balance" size="sm" onclose={() => showDeleteBalanceConfirmation = false}>
+		<div class="text-center py-4 space-y-4">
+			<div>
+				<h3 class="text-sm font-semibold mb-1" style="color: var(--color-text-primary);">Delete the opening balance for {formatMonthYear(selectedMonth)}?</h3>
+				<p class="text-xs" style="color: var(--color-text-secondary);">The month will start from zero. This action cannot be undone.</p>
+			</div>
+			<div class="flex justify-center gap-2 pt-2">
+				<Button variant="secondary" onclick={() => showDeleteBalanceConfirmation = false} disabled={submitting}>Cancel</Button>
+				<Button variant="danger" onclick={confirmDeleteOpeningBalance} disabled={submitting}>
+					{submitting ? 'Deleting...' : 'Delete'}
+				</Button>
+			</div>
+		</div>
+	</Modal>
+
+	<Modal open={showDeleteConfirmation} title="Delete Transaction" size="sm" onclose={cancelDelete}>
 			<div class="text-center py-4 space-y-4">
 				<div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full" style="background: var(--color-error-bg);">
 					<svg class="h-5 w-5" style="color: var(--color-error);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
@@ -515,6 +561,7 @@
 	.kpi-icon-highlight { background: rgba(255,255,255,0.2); color: #ffffff; }
 	.kpi-action { padding: 0.25rem; border-radius: 4px; border: none; background: transparent; color: var(--color-text-tertiary); cursor: pointer; transition: all 0.15s; }
 	.kpi-action:hover { background: var(--color-accent-light); color: var(--color-accent); }
+	.kpi-action-danger:hover { background: var(--color-error-bg); color: var(--color-error); }
 	.kpi-label { font-size: 0.6875rem; font-weight: 500; color: var(--color-text-secondary); margin: 0 0 0.25rem 0; text-transform: uppercase; letter-spacing: 0.03em; }
 	.kpi-value { font-size: 1.125rem; font-weight: 700; color: var(--color-text-primary); margin: 0; line-height: 1.2; word-break: break-word; }
 
